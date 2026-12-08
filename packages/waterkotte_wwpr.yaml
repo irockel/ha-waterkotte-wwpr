@@ -430,7 +430,8 @@ template:
             {% set ns = namespace(l=[]) %}
             {% for b, t in texts.items() if (r[22] | bitwise_and(2 ** b)) > 0 %}{% set ns.l = ns.l + [t] %}{% endfor %}
             {% if not ns.l and (r[22] | bitwise_and(32768)) > 0 %}{% set ns.l = ['Fxxx Sammelmeldung'] %}{% endif %}
-            {% if not ns.l and (r[21] | bitwise_and(64)) > 0 %}{% set ns.l = ['Alarmausgang (ohne F-Code)'] %}{% endif %}
+            {# F600 (Mitsubishi outdoor unit) sets only the alarm output I51 bit 6, no F bit and no bit 15 (display, 2026-12-08) #}
+            {% if not ns.l and (r[21] | bitwise_and(64)) > 0 %}{% set ns.l = ['F600 Außengerät (Alarmausgang ohne F-Code)'] %}{% endif %}
             {# own checks the heat pump does not detect, see "Eigene Störungen" below #}
             {% if is_state('binary_sensor.warmepumpe_warmwasser_zu_kalt', 'on') %}{% set ns.l = ns.l + ['Warmwasser > 2 h unter Soll − 10 K'] %}{% endif %}
             {% if is_state('binary_sensor.warmepumpe_heizkreis_zu_kalt', 'on') %}{% set ns.l = ns.l + ['Heizkreis > 2 h unter Soll − 3 K'] %}{% endif %}
