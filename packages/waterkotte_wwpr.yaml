@@ -1674,35 +1674,73 @@ automation:
             value: '{{ [repeat.item.min, [repeat.item.max, states(repeat.item.sensor) | float] | min] | max }}'
 - id: wp_stoerung_melden
   alias: 'WP: Störung melden'
-  description: Push-Nachricht, sobald „Wärmepumpe Störungen“ etwas anderes als „Keine“ zeigt, und wenn es wieder behoben ist.
+  description: Push-Nachricht und dauerhafte HA-Benachrichtigung, sobald „Wärmepumpe Störungen“ etwas anderes als „Keine“
+    zeigt; beides wird bei Behebung ersetzt bzw. entfernt. Nach einem HA-Neustart wird die HA-Benachrichtigung wiederhergestellt.
   mode: queued
   triggers:
   - trigger: state
     entity_id: sensor.warmepumpe_storungen
+    id: change
     not_from:
     - unknown
     - unavailable
     not_to:
     - unknown
     - unavailable
+  - trigger: homeassistant
+    event: start
+    id: start
   conditions:
   - condition: template
-    value_template: '{{ trigger.from_state.state != trigger.to_state.state }}'
+    value_template: '{{ trigger.id == ''start'' or trigger.from_state.state != trigger.to_state.state }}'
   actions:
-  - if:
-    - condition: template
-      value_template: '{{ trigger.to_state.state != ''Keine'' }}'
-    then:
-    - action: script.wp_benachrichtigen
-      data:
-        title: 'Wärmepumpe: Störung'
-        message: '{{ trigger.to_state.state }}'
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: start
+      sequence:
+      - wait_template: '{{ states(''sensor.warmepumpe_storungen'') not in [''unknown'', ''unavailable''] }}'
+        timeout: 00:05:00
+        continue_on_timeout: false
+      - if:
+        - condition: template
+          value_template: '{{ states(''sensor.warmepumpe_storungen'') != ''Keine'' }}'
+        then:
+        - action: persistent_notification.create
+          data:
+            notification_id: wp_stoerung
+            title: 'Wärmepumpe: Störung'
+            message: |-
+              **{{ states('sensor.warmepumpe_storungen') }}** (Stand nach HA-Neustart {{ now().strftime('%d.%m. %H:%M') }})
+
+              [Zum Wärmepumpen-Dashboard](/waerme-pumpe/uebersicht)
+    - conditions:
+      - condition: template
+        value_template: '{{ trigger.to_state.state != ''Keine'' }}'
+      sequence:
+      - action: persistent_notification.create
         data:
-          tag: wp_stoerung
-          clickAction: /waerme-pumpe/uebersicht
-          priority: high
-          ttl: 0
-    else:
+          notification_id: wp_stoerung
+          title: 'Wärmepumpe: Störung'
+          message: |-
+            **{{ trigger.to_state.state }}** seit {{ now().strftime('%d.%m. %H:%M') }}
+
+            [Zum Wärmepumpen-Dashboard](/waerme-pumpe/uebersicht)
+      - action: script.wp_benachrichtigen
+        data:
+          title: 'Wärmepumpe: Störung'
+          message: '{{ trigger.to_state.state }}'
+          data:
+            tag: wp_stoerung
+            clickAction: /waerme-pumpe/uebersicht
+            priority: high
+            ttl: 0
+            sticky: 'true'
+    default:
+    - action: persistent_notification.dismiss
+      continue_on_error: true
+      data:
+        notification_id: wp_stoerung
     - action: script.wp_benachrichtigen
       data:
         title: 'Wärmepumpe: Störung behoben'
