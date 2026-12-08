@@ -4,6 +4,8 @@
 # Before use:
 #   - modbus -> host: address of your pCOWeb card (with pcoweb-mbproxy on port 502)
 #   - script.wp_benachrichtigen: where messages go (default: notifications in Home Assistant)
+#   - sensor.waermepumpe_energie: energy meter of the heat pump (kWh, total), optional - used only for the
+#     electricity per K of the hot water charges (automation wp_ww_ladung_messen); without it that value stays empty
 #
 # Writes to the heat pump only go through script.wp_register_schreiben (write, wait for the read-back,
 # at most one more attempt). The zero checks (nan_value 0x0000, "block valid" conditions in the templates)
@@ -760,6 +762,30 @@ template:
         state_class: total_increasing
         availability: "{{ is_number(states('input_number.wp_laufzeit_kuhlen_jahr')) }}"
         state: "{{ states('input_number.wp_laufzeit_kuhlen_jahr') }}"
+  # last complete hot water charge, for the long-term statistics (docs/hot-water-monitoring.md)
+  - sensor:
+      - name: "Wärmepumpe Warmwasser-Ladung Tempo"
+        unique_id: waermepumpe_warmwasser_ladung_tempo
+        unit_of_measurement: "K/min"
+        state_class: measurement
+        icon: mdi:speedometer
+        availability: "{{ states('input_number.wp_ww_ladung_dauer') | float(0) > 0 }}"
+        state: "{{ states('input_number.wp_ww_ladung_tempo') }}"
+      - name: "Wärmepumpe Warmwasser-Ladung Strom pro K"
+        unique_id: waermepumpe_warmwasser_ladung_strom_pro_k
+        unit_of_measurement: "Wh/K"
+        state_class: measurement
+        icon: mdi:lightning-bolt
+        availability: "{{ states('input_number.wp_ww_ladung_dauer') | float(0) > 0 }}"
+        state: "{{ states('input_number.wp_ww_ladung_strom_pro_k') }}"
+      - name: "Wärmepumpe Warmwasser-Ladung Dauer"
+        unique_id: waermepumpe_warmwasser_ladung_dauer
+        unit_of_measurement: "min"
+        device_class: duration
+        state_class: measurement
+        icon: mdi:timer-outline
+        availability: "{{ states('input_number.wp_ww_ladung_dauer') | float(0) > 0 }}"
+        state: "{{ states('input_number.wp_ww_ladung_dauer') }}"
 
   # BMS switches I30-I32 (Steuerung tab); I31/I32 are read back by sensors in the package
   - sensor:
@@ -963,6 +989,46 @@ input_number:
     mode: box
     unit_of_measurement: h
     icon: mdi:timer-sand-complete
+  wp_ww_ladung_dauer:
+    name: WP WW-Ladung Dauer
+    min: 0
+    max: 180
+    step: 0.1
+    mode: box
+    unit_of_measurement: min
+    icon: mdi:timer-outline
+  wp_ww_ladung_tempo:
+    name: WP WW-Ladung Tempo
+    min: 0
+    max: 5
+    step: 0.001
+    mode: box
+    unit_of_measurement: K/min
+    icon: mdi:speedometer
+  wp_ww_ladung_strom_pro_k:
+    name: WP WW-Ladung Strom pro K
+    min: 0
+    max: 2000
+    step: 0.1
+    mode: box
+    unit_of_measurement: Wh/K
+    icon: mdi:lightning-bolt
+  wp_ww_ladung_aussentemperatur:
+    name: WP WW-Ladung Außentemperatur
+    min: -40
+    max: 50
+    step: 0.1
+    mode: box
+    unit_of_measurement: °C
+    icon: mdi:thermometer
+  wp_ww_ladung_anstieg:
+    name: WP WW-Ladung Anstieg
+    min: 0
+    max: 60
+    step: 0.1
+    mode: box
+    unit_of_measurement: K
+    icon: mdi:thermometer-chevron-up
   wp_heizgrenze_vorgabe:
     name: WP Heizgrenze Vorgabe
     min: 8.0
@@ -1048,6 +1114,11 @@ input_datetime:
     has_date: true
     has_time: true
     icon: mdi:airplane-landing
+  wp_ww_ladung_ende:
+    name: WP WW-Ladung Ende
+    has_date: true
+    has_time: true
+    icon: mdi:clock-end
 
 input_text:
   wp_schreibstatus:
@@ -1062,6 +1133,10 @@ input_text:
     name: WP Störungen unquittiert
     max: 255
     icon: mdi:alert-octagon-outline
+  wp_ww_ladung_start:
+    name: WP WW-Ladung Start
+    max: 120
+    icon: mdi:water-boiler
 
 counter:
   wp_schreibversuche:
@@ -1822,6 +1897,92 @@ automation:
           tag: wp_stoerung
           clickAction: /waerme-pumpe/uebersicht
     - action: script.wp_stoerung_anzeigen
+- id: wp_ww_ladung_messen
+  alias: 'WP: Warmwasser-Ladung messen'
+  description: 'Misst jede vollständige Warmwasser-Ladung: Dauer, Anstieg, K/min und Strom pro K (Smartmeter). Abgebrochene
+    Ladungen (EVU-Sperre, Störung), zu kurze und solche mit Zapfung (Anstieg über 8 K) werden verworfen.'
+  mode: queued
+  triggers:
+  - trigger: state
+    entity_id: sensor.warmepumpe_betriebszustand
+    to: Warmwasser
+    id: start
+  - trigger: state
+    entity_id: sensor.warmepumpe_betriebszustand
+    from: Warmwasser
+    id: ende
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: start
+      sequence:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.wp_ww_ladung_start
+        data:
+          value: '{{ now().isoformat(timespec=''seconds'') }}|{{ states(''sensor.warmepumpe_warmwasser'') }}|{{ states(''sensor.waermepumpe_energie'')
+            }}|{{ states(''sensor.warmepumpe_aussentemperatur'') }}'
+    - conditions:
+      - condition: trigger
+        id: ende
+      sequence:
+      - variables:
+          p: '{{ states(''input_text.wp_ww_ladung_start'').split(''|'') }}'
+          dauer: '{% set t0 = p[0] | as_datetime if p | count == 4 else none %}{{ ((now() - t0).total_seconds() / 60) | round(1)
+            if t0 else 0 }}'
+          anstieg: '{{ (states(''sensor.warmepumpe_warmwasser'') | float(0) - p[1] | float(0)) | round(1) if p | count ==
+            4 and is_number(p[1]) and is_number(states(''sensor.warmepumpe_warmwasser'')) else 0 }}'
+          wh: '{{ ((states(''sensor.waermepumpe_energie'') | float(0) - p[2] | float(0)) * 1000) | round(0) if p | count ==
+            4 and is_number(p[2]) and is_number(states(''sensor.waermepumpe_energie'')) else 0 }}'
+          gueltig: '{{ dauer >= 8 and dauer <= 120 and anstieg >= 3 and anstieg <= 8 and trigger.to_state.state in [''Pumpenlauf'',
+            ''Bereit'', ''Heizen'', ''Zyklische Messung'', ''Kühlen''] and states(''sensor.warmepumpe_warmwasser'') | float(0)
+            >= states(''sensor.warmepumpe_warmwasser_soll'') | float(99) - 1.5 }}'
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.wp_ww_ladung_start
+        data:
+          value: ''
+      - condition: template
+        value_template: '{{ gueltig }}'
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: input_datetime.wp_ww_ladung_ende
+        data:
+          datetime: '{{ now().strftime(''%Y-%m-%d %H:%M:%S'') }}'
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.wp_ww_ladung_dauer
+        data:
+          value: '{{ dauer }}'
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.wp_ww_ladung_anstieg
+        data:
+          value: '{{ anstieg }}'
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.wp_ww_ladung_tempo
+        data:
+          value: '{{ (anstieg / dauer) | round(3) }}'
+      - if:
+        - condition: template
+          value_template: '{{ is_number(p[3]) }}'
+        then:
+        - action: input_number.set_value
+          target:
+            entity_id: input_number.wp_ww_ladung_aussentemperatur
+          data:
+            value: '{{ p[3] | float }}'
+      - if:
+        - condition: template
+          value_template: '{{ wh > 0 }}'
+        then:
+        - action: input_number.set_value
+          target:
+            entity_id: input_number.wp_ww_ladung_strom_pro_k
+          data:
+            value: '{{ [(wh / anstieg) | round(1), 2000] | min }}'
 - id: wp_laufzeit_zaehlen
   alias: 'WP: Betriebsstunden zählen'
   description: Zählt jede Minute 1/60 h zu den Betriebsstunden bzw. Jahreslaufzeiten, deren Signal gerade aktiv ist (Schaltzustand

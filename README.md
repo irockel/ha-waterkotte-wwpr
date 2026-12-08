@@ -30,6 +30,10 @@ Entity names and the dashboard are German, like the controller's display.
 - **Operating hours:** the WWPR's counters stop at 16384 h, so the package counts compressor and pump hours
   itself, plus the runtime per year for heating, hot water and cooling. The long-term statistics keep every
   year, shown as a bar chart.
+- **Hot water charges as an efficiency check:** every complete charge is measured: duration, rise, K/min, and
+  with an energy meter of the heat pump also the electricity per K. Charges with hot water drawn, EVU lock or
+  abort are left out. Weekly means are kept as long-term statistics. Slower charges at a similar outside
+  temperature point to a loss of efficiency, e.g. missing refrigerant.
 
 The dashboard has four tabs: Übersicht, Steuerung, Urlaub, Verlauf.
 
@@ -70,6 +74,8 @@ Tested with WWPR firmware 01.05.04. Other firmware versions may use a different 
    - `modbus` → `host`: the address of your pCOWeb card
    - `script.wp_benachrichtigen`: where messages go. By default they appear as notifications in Home
      Assistant; the comment above the script shows how to send them to your phone instead.
+   - `sensor.waermepumpe_energie` (optional): your heat pump's energy meter in kWh, for the electricity per K
+     of the hot water charges. Without one, that value stays empty.
 4. **Restart Home Assistant** and check that `sensor.warmepumpe_aussentemperatur` shows the value from the
    display.
 5. **Dashboard:** Settings → Dashboards → Add dashboard (from scratch), URL `waerme-pumpe`, then open it → ✏️ →

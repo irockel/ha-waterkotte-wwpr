@@ -891,3 +891,52 @@ views:
         name: Warmwasser
       - entity: sensor.warmepumpe_laufzeit_kuhlen
         name: Kühlen
+  - type: grid
+    cards:
+    - type: heading
+      heading: Warmwasser-Ladung
+      icon: mdi:water-boiler
+      heading_style: title
+    - type: markdown
+      grid_options:
+        columns: 12
+      content: |-
+        {% set d = states('input_number.wp_ww_ladung_dauer') | float(0) %}{% if d > 0 %}Letzte Ladung {{ as_timestamp(states('input_datetime.wp_ww_ladung_ende'), 0) | timestamp_custom('%d.%m. %H:%M') }}: **+{{ states('input_number.wp_ww_ladung_anstieg') | replace('.', ',') }} K in {{ d | replace('.', ',') }} min**, außen {{ states('input_number.wp_ww_ladung_aussentemperatur') | replace('.', ',') }} °C{% else %}Noch keine vollständige Ladung gemessen{% endif %}
+
+        <small>Ladungen mit Zapfung, EVU-Sperre oder Abbruch zählen nicht.</small>
+    - type: tile
+      entity: sensor.warmepumpe_warmwasser_ladung_tempo
+      name: Tempo
+      grid_options:
+        columns: 6
+      color: blue
+    - type: tile
+      entity: sensor.warmepumpe_warmwasser_ladung_strom_pro_k
+      name: Strom pro K
+      grid_options:
+        columns: 6
+      color: amber
+    - type: statistics-graph
+      title: Tempo (Wochenmittel)
+      grid_options:
+        columns: 12
+      period: week
+      stat_types:
+      - mean
+      chart_type: line
+      days_to_show: 365
+      entities:
+      - entity: sensor.warmepumpe_warmwasser_ladung_tempo
+        name: K/min
+    - type: statistics-graph
+      title: Strom pro K (Wochenmittel)
+      grid_options:
+        columns: 12
+      period: week
+      stat_types:
+      - mean
+      chart_type: line
+      days_to_show: 365
+      entities:
+      - entity: sensor.warmepumpe_warmwasser_ladung_strom_pro_k
+        name: Wh/K
