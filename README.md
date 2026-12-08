@@ -18,8 +18,9 @@ Entity names and the dashboard are German, like the controller's display.
   while heating, defrost and cyclic measurement detected from behaviour.
 - **Messages:** active F codes (Störungen) and I codes (Information) as text, plus three checks of its own the
   controller does not do: hot water too cold, heating circuit too cold, EVU lock not ending. You get a
-  notification when a fault (Störung) appears and when it is resolved; while it lasts it also stays in Home
-  Assistant's notification list (restored after a restart).
+  notification when a fault (Störung) appears and when it is resolved. Home Assistant's notification list keeps
+  the active fault plus every resolved one with start, end and duration until you close it (= acknowledge), so a
+  short fault is not lost; it is restored after a restart.
 - **Settings from Home Assistant:** a switch each for hot water, heating and cooling (e.g. to stop a function in
   an emergency), hot water setpoint, heating curve (with a graph like the display's), heating limit, cooling limit
   and setpoint, hystereses. Every write is checked against the value read back, and changes
